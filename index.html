@@ -1769,11 +1769,34 @@
           </form>
         </div></div>`;
         if (modal.type === 'ios_install') return `<div class="modal-backdrop"><div class="modal-card col">
-          <h2>Install on iPhone / Android</h2>
-          <p class="muted">${isIosDevice()
-            ? 'In Safari, tap the <strong>Share</strong> icon at the bottom of your screen, then choose <strong>Add to Home Screen</strong>.'
-            : 'Open your browser menu (<strong>⋮</strong>) and tap <strong>Add to Home Screen</strong> or <strong>Install App</strong>.'}</p>
-          <p class="subtle">Once installed, the Install button will automatically disappear when you open the app from your home screen.</p>
+          <h2>Install CORE Diagnostic</h2>
+          <p class="muted">Follow the steps for your device below to add the app to your home screen or desktop:</p>
+          <div class="col" style="gap:10px;text-align:left;">
+            <div class="card-soft">
+              <strong style="display:block;margin-bottom:4px;color:var(--primary);">iPhone / iPad (Safari)</strong>
+              <ol style="padding-left:18px;font-size:0.88rem;color:var(--muted);line-height:1.6;">
+                <li>Tap the <strong>Share</strong> button (square with arrow up) at the bottom of Safari.</li>
+                <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+                <li>Tap <strong>Add</strong> in the top-right corner.</li>
+              </ol>
+            </div>
+            <div class="card-soft">
+              <strong style="display:block;margin-bottom:4px;color:var(--green);">Android (Chrome / Edge)</strong>
+              <ol style="padding-left:18px;font-size:0.88rem;color:var(--muted);line-height:1.6;">
+                <li>Tap the <strong>⋮ menu</strong> (3 dots) in the top-right corner of Chrome.</li>
+                <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                <li>Tap <strong>Install</strong> to confirm.</li>
+              </ol>
+            </div>
+            <div class="card-soft">
+              <strong style="display:block;margin-bottom:4px;color:var(--text);">Desktop (Chrome / Edge)</strong>
+              <ol style="padding-left:18px;font-size:0.88rem;color:var(--muted);line-height:1.6;">
+                <li>Click the <strong>Install icon</strong> (monitor with arrow) on the right side of the address bar.</li>
+                <li>Or click the <strong>⋮ menu</strong> → <strong>Cast, save, and share</strong> → <strong>Install page as app</strong>.</li>
+              </ol>
+            </div>
+          </div>
+          <p class="subtle">Once installed, the Install button will automatically hide when you open the app from its icon.</p>
           <div class="row end"><button class="btn btn-primary" data-action="close-modal">Got it</button></div>
         </div></div>`;
         if(modal.type==='reset')return `<div class="modal-backdrop"><div class="modal-card col">
@@ -2383,11 +2406,9 @@
               }
               render();
             }).catch(() => render());
-          } else if (isIosDevice()) {
+          } else {
             modal = { type: 'ios_install' };
             render();
-          } else {
-            showToast('Direct prompt unavailable here — use browser menu ⋮ → Install app.');
           }
         } else if (act === 'logout') {
           signOut();
