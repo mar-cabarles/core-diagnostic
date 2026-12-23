@@ -526,7 +526,7 @@
         expandedSecPatientId: null,
         secPatientView: 'list',
         fuCalMonth: TODAY_ISO.slice(0, 7),
-        fuDraft: null, // { patientId, date, labs, note }
+        fuDraft: null,
         bookingDoctorId: 'd-quinones',
         bookingDate: '',
         bookingReason: '',
@@ -621,8 +621,39 @@
         return getDefaultState();
       }
 
+      function nextQueueNumber(list, date, prefix) {
+        let maxNum = 0;
+        (list || []).filter(q => q.date === date).forEach(q => {
+          const m = String(q.num || '').match(/#(\d+)/);
+          if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        });
+        return `${prefix} #${String(maxNum + 1).padStart(2, '0')}`;
+      }
+
+      function normalizeTodayQueueNumbers() {
+        let changed = false;
+        (state.labQueue || []).forEach(q => {
+          if (q.date === TODAY_ISO && (!q.num || String(q.num).trim() === '' || q.num === 'Scheduled')) {
+            q.num = nextQueueNumber(state.labQueue, TODAY_ISO, 'Lab');
+            if (!q.status || q.status === 'scheduled') q.status = 'waiting';
+            changed = true;
+          }
+        });
+        (state.consultQueue || []).forEach(q => {
+          if (q.date === TODAY_ISO && (!q.num || String(q.num).trim() === '' || q.num === 'Scheduled')) {
+            q.num = nextQueueNumber(state.consultQueue, TODAY_ISO, 'Consult');
+            if (!q.status || q.status === 'scheduled') q.status = 'waiting';
+            changed = true;
+          }
+        });
+        return changed;
+      }
+
       const initialView = JSON.stringify(view);
       let state = loadState();
+      if (normalizeTodayQueueNumbers()) {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+      }
       let modal = null;
       let viewerZoom = 1;
       let toastTimer = null;
@@ -761,6 +792,10 @@
           }
 
           syncStatus = tableErrors.length === 10 ? 'offline' : 'live';
+          if (normalizeTodayQueueNumbers()) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+            pushToSupabase();
+          }
           const nextSnapshot = JSON.stringify(state);
           if (nextSnapshot !== prevSnapshot) {
             try { localStorage.setItem(STORAGE_KEY, nextSnapshot); } catch (_) {}
@@ -2183,25 +2218,25 @@
             if (Array.isArray(fu.labs) && fu.labs.length) {
               state.labQueue.push({
                 id: 'lq-fu-' + Date.now(),
-                num: 'Scheduled',
+                num: fu.date === TODAY_ISO ? nextQueueNumber(state.labQueue, TODAY_ISO, 'Lab') : 'Scheduled',
                 date: fu.date || TODAY_ISO,
                 patientId: fu.patientId,
                 patientName: fu.patientName,
                 doctorId: fu.doctorId,
                 tests: fu.labs.slice(),
-                status: 'scheduled'
+                status: fu.date === TODAY_ISO ? 'waiting' : 'scheduled'
               });
             }
             state.consultQueue.push({
               id: 'cq-fu-' + Date.now(),
-              num: 'Scheduled',
+              num: fu.date === TODAY_ISO ? nextQueueNumber(state.consultQueue, TODAY_ISO, 'Consult') : 'Scheduled',
               date: fu.date || TODAY_ISO,
               patientId: fu.patientId,
               patientName: fu.patientName,
               doctorId: fu.doctorId,
               platform: doc.platform || 'Google Meet',
               meetingLink: doc.meetingLink || '',
-              status: 'scheduled'
+              status: fu.date === TODAY_ISO ? 'waiting' : 'scheduled'
             });
             fu.status = 'scheduled';
             pushNotification('sched-' + fu.id, fu.patientId, 'Follow-Up Scheduled', `Your follow-up on ${formatDateLabel(fu.date)} is now scheduled.`);
@@ -2602,25 +2637,25 @@
           const stamp = Date.now();
           state.consultQueue.push({
             id: 'cq-bk-' + stamp,
-            num: 'Scheduled',
+            num: view.bookingDate === TODAY_ISO ? nextQueueNumber(state.consultQueue, TODAY_ISO, 'Consult') : 'Scheduled',
             date: view.bookingDate,
             patientId: p.id,
             patientName: p.name,
             doctorId: d.id,
             platform: d.platform || 'Google Meet',
             meetingLink: d.meetingLink || '',
-            status: 'scheduled'
+            status: view.bookingDate === TODAY_ISO ? 'waiting' : 'scheduled'
           });
           if (docLabs.length) {
             state.labQueue.push({
               id: 'lq-bk-' + stamp,
-              num: 'Scheduled',
+              num: labDate === TODAY_ISO ? nextQueueNumber(state.labQueue, TODAY_ISO, 'Lab') : 'Scheduled',
               date: labDate,
               patientId: p.id,
               patientName: p.name,
               doctorId: d.id,
               tests: docLabs,
-              status: 'scheduled'
+              status: labDate === TODAY_ISO ? 'waiting' : 'scheduled'
             });
           }
           pushNotification(
