@@ -6,6 +6,10 @@
   <title>CORE Diagnostic and Urgent Care Center, Inc.</title>
   <meta name="theme-color" content="#125bd6">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="CORE Diagnostic">
+  <link id="pwa-manifest-link" rel="manifest" href="">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIj4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSI1NyIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMWQ0ZWQ4IiBzdHJva2Utd2lkdGg9IjUiLz4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSI0NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ0ZWQ4IiBzdHJva2Utd2lkdGg9IjEuNSIvPgogICAgICAgIDxwYXRoIGQ9Ik01MiAyNGgyMGwtNiAyOGgyOGwtNCAxOEg2MmwtNiAyOEgzNmw2LTI4SDE0bDQtMThoMjh6IiBmaWxsPSJub25lIiBzdHJva2U9IiNkYzI2MjYiIHN0cm9rZS13aWR0aD0iNCIvPgogICAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjE5IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNmEzNGEiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWRhc2hhcnJheT0iOTIgMjgiIHRyYW5zZm9ybT0icm90YXRlKC0zMCA2MCA2MCkiLz4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSIxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGMyNjI2IiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1kYXNoYXJyYXk9IjUyIDIwIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDAgNjAgNjApIi8+CiAgICAgICAgPHRleHQgeD0iNjAiIHk9IjEwOCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjkwMCIgZmlsbD0iI2RjMjYyNiI+MjAxNTwvdGV4dD4KICAgICAgPC9zdmc+">
   <style>
     :root {
@@ -385,13 +389,43 @@
       }
 
       let deferredInstallPrompt = null;
-      const isAppInstalled = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      let isAppInstalled = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
       function isIosDevice() {
         return /iPad|iPhone|iPod/.test(navigator.userAgent || '') && !window.MSStream;
       }
+
+      // Attach a runtime manifest so Chromium/Android browsers can treat the single-file app as installable
+      (function setupRuntimeManifest() {
+        try {
+          const iconDataUrl = 'data:image/svg+xml,' + encodeURIComponent(LOGO_SVG);
+          const manifest = {
+            name: 'CORE Diagnostic & Urgent Care Center, Inc.',
+            short_name: 'CORE Diagnostic',
+            start_url: window.location.href,
+            display: 'standalone',
+            background_color: '#f1f5f9',
+            theme_color: '#125bd6',
+            icons: [
+              { src: iconDataUrl, sizes: '120x120 192x192 512x512', type: 'image/svg+xml', purpose: 'any' }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const url = URL.createObjectURL(blob);
+          const link = document.getElementById('pwa-manifest-link');
+          if (link) link.href = url;
+        } catch (_) {}
+      })();
+
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredInstallPrompt = e;
+        render();
+      });
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        isAppInstalled = true;
+        render();
+        showToast('CORE Diagnostic installed to your home screen!');
       });
 
       function shouldShowInstall() {
@@ -2310,11 +2344,23 @@
           render();
         } else if (act === 'install-app') {
           if (deferredInstallPrompt) {
-            deferredInstallPrompt.prompt();
-            deferredInstallPrompt.userChoice.then(() => { deferredInstallPrompt = null; render(); });
-          } else {
+            const promptEvent = deferredInstallPrompt;
+            deferredInstallPrompt = null;
+            promptEvent.prompt();
+            promptEvent.userChoice.then((choice) => {
+              if (choice && choice.outcome === 'accepted') {
+                isAppInstalled = true;
+                showToast('Installing CORE Diagnostic…');
+              } else {
+                showToast('Install cancelled.');
+              }
+              render();
+            }).catch(() => render());
+          } else if (isIosDevice()) {
             modal = { type: 'ios_install' };
             render();
+          } else {
+            showToast('Direct prompt unavailable here — use browser menu ⋮ → Install app.');
           }
         } else if (act === 'logout') {
           signOut();
