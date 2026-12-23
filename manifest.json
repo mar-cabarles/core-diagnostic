@@ -1,0 +1,23 @@
+{
+"name": "CORE Diagnostic & Urgent Care Center, Inc.",
+"short_name": "CORE Diagnostic",
+"start_url": "./index.html",
+"scope": "./",
+"display": "standalone",
+"background_color": "#f1f5f9",
+"theme_color": "#125bd6",
+"icons": [
+{
+"src": "./logo.png",
+"sizes": "192x192",
+"type": "image/png",
+"purpose": "any maskable"
+},
+{
+"src": "./logo.png",
+"sizes": "512x512",
+"type": "image/png",
+"purpose": "any maskable"
+}
+]
+}
