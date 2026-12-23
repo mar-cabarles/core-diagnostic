@@ -10,7 +10,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="CORE Diagnostic">
   <link id="pwa-manifest-link" rel="manifest" href="">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTIwIDEyMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIj4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSI1NyIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSIjMWQ0ZWQ4IiBzdHJva2Utd2lkdGg9IjUiLz4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSI0NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMWQ0ZWQ4IiBzdHJva2Utd2lkdGg9IjEuNSIvPgogICAgICAgIDxwYXRoIGQ9Ik01MiAyNGgyMGwtNiAyOGgyOGwtNCAxOEg2MmwtNiAyOEgzNmw2LTI4SDE0bDQtMThoMjh6IiBmaWxsPSJub25lIiBzdHJva2U9IiNkYzI2MjYiIHN0cm9rZS13aWR0aD0iNCIvPgogICAgICAgIDxjaXJjbGUgY3g9IjYwIiBjeT0iNjAiIHI9IjE5IiBmaWxsPSJub25lIiBzdHJva2U9IiMxNmEzNGEiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWRhc2hhcnJheT0iOTIgMjgiIHRyYW5zZm9ybT0icm90YXRlKC0zMCA2MCA2MCkiLz4KICAgICAgICA8Y2lyY2xlIGN4PSI2MCIgY3k9IjYwIiByPSIxMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGMyNjI2IiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1kYXNoYXJyYXk9IjUyIDIwIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDAgNjAgNjApIi8+CiAgICAgICAgPHRleHQgeD0iNjAiIHk9IjEwOCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjkwMCIgZmlsbD0iI2RjMjYyNiI+MjAxNTwvdGV4dD4KICAgICAgPC9zdmc+">
+  <link rel="icon" type="image/png" href="./logo.png">
+  <link rel="apple-touch-icon" href="./logo.png">
   <style>
     :root {
       --bg: #f1f5f9;
@@ -328,7 +329,7 @@
       'use strict';
 
       const STORAGE_KEY = 'core_diagnostic_unified_v3';
-      const LOGO_URL = 'https://www.dropbox.com/scl/fi/awqqedk6burqox2z2ghm3/logo.png?rlkey=6c80eqy5zx99exnihwm14ivgk&st=zrbrosrk&raw=1';
+      const LOGO_URL = './logo.png';
       const TODAY_ISO = '2026-12-22';
       const ALL_LAB_TESTS = ['CBC', 'Urinalysis', 'FBS', 'Lipid Profile', 'Creatinine', 'ECG', 'Chest X-Ray'];
       const SPECIALTY_DEFAULT_LABS = {
@@ -397,7 +398,7 @@
       // Attach a runtime manifest so Chromium/Android browsers can treat the single-file app as installable
       (function setupRuntimeManifest() {
         try {
-          const iconDataUrl = 'data:image/svg+xml,' + encodeURIComponent(LOGO_SVG);
+          const iconDataUrl = new URL('./logo.png', window.location.href).href;
           const manifest = {
             name: 'CORE Diagnostic & Urgent Care Center, Inc.',
             short_name: 'CORE Diagnostic',
@@ -406,7 +407,8 @@
             background_color: '#f1f5f9',
             theme_color: '#125bd6',
             icons: [
-              { src: iconDataUrl, sizes: '120x120 192x192 512x512', type: 'image/svg+xml', purpose: 'any' }
+              { src: iconDataUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
+              { src: iconDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any' }
             ]
           };
           const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
@@ -678,6 +680,7 @@
 
       async function syncFromSupabase() {
         if (!sb) { syncStatus = 'offline'; return; }
+        const prevSnapshot = JSON.stringify(state);
         try {
           const [docsRes, patsRes, labRes, cqRes, recRes, dxRes, msgRes, bcRes, notifRes, audRes] = await Promise.all([
             sb.from('doctors').select('*'),
@@ -761,12 +764,17 @@
           }
 
           syncStatus = 'live';
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
-          render();
+          const nextSnapshot = JSON.stringify(state);
+          if (nextSnapshot !== prevSnapshot) {
+            try { localStorage.setItem(STORAGE_KEY, nextSnapshot); } catch (_) {}
+            render();
+          } else if (prevStatus !== syncStatus) {
+            render();
+          }
         } catch (err) {
           console.warn('Supabase sync skipped (using local state):', err);
           syncStatus = 'offline';
-          render();
+          if (prevStatus !== syncStatus) render();
         }
       }
 
@@ -1926,16 +1934,11 @@
         for(const [key,value] of drafts){
           const input=document.getElementById(key);if(input)input.value=value;
         }
-        if(!dialog&&savedButton){
-          const newButton=Array.from(app.querySelectorAll('button')).find(button=>JSON.stringify(button.dataset)===savedButton);
-          newButton?.focus({preventScroll:true});
-        }
-
         if (focusAttr) {
           const nextInput = app.querySelector(focusAttr);
           if (nextInput) {
-            nextInput.focus();
-            if (typeof selStart === 'number' && typeof selEnd === 'number') {
+            nextInput.focus({ preventScroll: true });
+            if (selStart != null && selEnd != null && typeof nextInput.setSelectionRange === 'function') {
               nextInput.setSelectionRange(selStart, selEnd);
             }
           }
@@ -2469,7 +2472,7 @@
           if (!text) return;
           const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           state.messages.push({ id: 'm-' + Date.now(), patientId: sel.id, sender: 'secretary', text, photo: null, time });
-          pushNotification('msg-' + Date.now(), sel.id, 'New Message from Secretary', text);
+          pushNotification('msg-' + sel.id, sel.id, 'New Message from Secretary', text);
           view.chatDraft = '';
           saveState(); render();
         } else if (act === 'send-broadcast') {
