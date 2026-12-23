@@ -681,6 +681,7 @@
       async function syncFromSupabase() {
         if (!sb) { syncStatus = 'offline'; return; }
         const prevSnapshot = JSON.stringify(state);
+        const prevStatus = syncStatus;
         try {
           const [docsRes, patsRes, labRes, cqRes, recRes, dxRes, msgRes, bcRes, notifRes, audRes] = await Promise.all([
             sb.from('doctors').select('*'),
@@ -694,6 +695,13 @@
             sb.from('notifications').select('*'),
             sb.from('audit_log').select('*')
           ]);
+
+          const tableErrors = [docsRes, patsRes, labRes, cqRes, recRes, dxRes, msgRes, bcRes, notifRes, audRes]
+            .map(r => r && r.error)
+            .filter(Boolean);
+          if (tableErrors.length) {
+            console.warn('Supabase table query errors:', tableErrors);
+          }
 
           if (docsRes.data && docsRes.data.length) {
             state.doctors = docsRes.data.map(d => ({
@@ -763,11 +771,13 @@
             }));
           }
 
-          syncStatus = 'live';
+          syncStatus = tableErrors.length === 10 ? 'offline' : 'live';
           const nextSnapshot = JSON.stringify(state);
           if (nextSnapshot !== prevSnapshot) {
             try { localStorage.setItem(STORAGE_KEY, nextSnapshot); } catch (_) {}
-            render();
+            const activeEl = document.activeElement;
+            const isInteracting = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT' || activeEl.isContentEditable);
+            if (!isInteracting) render();
           } else if (prevStatus !== syncStatus) {
             render();
           }
@@ -1038,10 +1048,10 @@
 
       function renderTopbar() {
         const badge = syncStatus === 'live'
-          ? '<span class="demo-tag" style="background:#def8ee;color:#06775c;">Live Sync</span>'
+          ? '<button type="button" class="demo-tag" data-action="sync-now" title="Click to refresh live data" style="background:#def8ee;color:#06775c;cursor:pointer;">Live Sync ↻</button>'
           : syncStatus === 'connecting'
-            ? '<span class="demo-tag">Connecting…</span>'
-            : '<span class="demo-tag" style="background:#fff6e4;color:#99500a;">Offline</span>';
+            ? '<button type="button" class="demo-tag" data-action="sync-now" title="Connecting… click to retry" style="cursor:pointer;">Connecting…</button>'
+            : '<button type="button" class="demo-tag" data-action="sync-now" title="Click to retry live sync" style="background:#fff6e4;color:#99500a;cursor:pointer;">Offline ↻</button>';
         return `<header class="topbar"><div class="top-inner">
           <button class="brand" data-action="start" title="CORE Diagnostic home">
             ${logoImg('clinic-logo')}
@@ -1887,8 +1897,9 @@
         let focusAttr = null;
         let selStart = null;
         let selEnd = null;
-        if (active && active.tagName === 'INPUT') {
-          if (active.matches('[data-sec-qsearch]')) focusAttr = '[data-sec-qsearch]';
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+          if (active.id) focusAttr = '#' + active.id;
+          else if (active.matches('[data-sec-qsearch]')) focusAttr = '[data-sec-qsearch]';
           else if (active.matches('[data-doc-qsearch]')) focusAttr = '[data-doc-qsearch]';
           else if (active.matches('[data-doc-psearch]')) focusAttr = '[data-doc-psearch]';
           else if (active.matches('[data-patient-search]')) focusAttr = '[data-patient-search]';
@@ -1903,7 +1914,6 @@
         document.documentElement.classList.toggle('large-text', !!view.largeText);
         const app = document.getElementById('app');
         if (!app) return;
-        const savedButton=active?.tagName==='BUTTON'&&Object.keys(active.dataset).length?JSON.stringify(active.dataset):null;
         const drafts=Array.from(app.querySelectorAll('.entry input[id],#doc-note-input,input[type=date][id]')).filter(i=>i.id!=='doc-note-input'||i.closest('.queue-row')?.querySelector('[data-toggle-doc-patient]')?.dataset.toggleDocPatient===view.expandedDocPatientId).map(el=>[el.id,el.value]);
         let main = '';
         if (!view.loggedIn) main = renderAuth();
@@ -1935,7 +1945,9 @@
           const input=document.getElementById(key);if(input)input.value=value;
         }
         if (focusAttr) {
-          const nextInput = app.querySelector(focusAttr);
+          const nextInput = focusAttr.startsWith('#')
+            ? document.getElementById(focusAttr.slice(1))
+            : app.querySelector(focusAttr);
           if (nextInput) {
             nextInput.focus({ preventScroll: true });
             if (selStart != null && selEnd != null && typeof nextInput.setSelectionRange === 'function') {
@@ -2354,6 +2366,11 @@
         if (!act) return;
         if (act === 'start') {
           window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (act === 'sync-now') {
+          showToast('Syncing live data…');
+          syncFromSupabase().then(() => {
+            showToast(syncStatus === 'live' ? 'Live view updated!' : 'Offline — using local data.');
+          });
         } else if (act === 'toggle-text') {
           view.largeText = !view.largeText;
           render();
