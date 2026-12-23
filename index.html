@@ -832,11 +832,32 @@
         }, 300);
       }
 
-      function logAudit(actor, action) {
-        const now = new Date();
-        const t = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        state.auditLog.unshift({ id: 'a-' + Date.now() + Math.random().toString(16).slice(2, 5), time: t, actor, action });
-        if (state.auditLog.length > 40) state.auditLog.pop();
+      // Subscribe to live Postgres changes and poll every 3s so cross-device updates appear immediately
+      let realtimeTimer = null;
+      let pollInterval = null;
+      function startRealtimeSync() {
+        if (!sb) return;
+        const schedulePull = () => {
+          clearTimeout(realtimeTimer);
+          realtimeTimer = setTimeout(() => { syncFromSupabase(); }, 180);
+        };
+        try {
+          sb.channel('core-clinic-live')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'lab_queue' }, schedulePull)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'consult_queue' }, schedulePull)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, schedulePull)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'medical_records' }, schedulePull)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, schedulePull)
+            .subscribe((status) => {
+              if (status === 'SUBSCRIBED') syncStatus = 'live';
+            });
+        } catch (err) {
+          console.warn('Realtime channel skipped:', err);
+        }
+        clearInterval(pollInterval);
+        pollInterval = setInterval(() => {
+          if (document.visibilityState === 'visible') syncFromSupabase();
+        }, 3000);
       }
 
       function showToast(msg) {
@@ -2544,6 +2565,7 @@
 
       render();
       syncFromSupabase();
+      startRealtimeSync();
     })();
   </script>
 </body>
