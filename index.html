@@ -886,6 +886,17 @@
         else state.notifications.unshift(item);
       }
 
+      function logAudit(actor, action) {
+        if (!Array.isArray(state.auditLog)) state.auditLog = [];
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        state.auditLog.unshift({
+          id: 'a-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          time,
+          actor: actor || 'System',
+          action: action || ''
+        });
+      }
+
       function getPatient(id) {
         return state.patients.find(p => p.id === id) || state.patients[0];
       }
