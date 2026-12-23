@@ -941,15 +941,15 @@
           const isSelected = !scheduleMode && selectedDate === iso;
           const disabled = isPast || (!scheduleMode && !isOpen);
           const bg = isSelected ? 'var(--primary)' : isOpen ? 'var(--primary-soft)' : 'transparent';
-          const color = isSelected ? '#fff' : isOpen ? 'var(--primary)' : 'var(--subtle)';
-          const border = isOpen ? '1px solid #93c5fd' : '1px solid transparent';
+          const color = isSelected ? '#fff' : isOpen ? 'var(--primary)' : (scheduleMode && !isPast ? 'var(--text)' : 'var(--subtle)');
+          const border = isOpen ? '1px solid #93c5fd' : (scheduleMode && !isPast ? '1px solid var(--border)' : '1px solid transparent');
           const attr = scheduleMode
             ? `data-toggle-sched-date="${esc(doc.id)}" data-date-val="${esc(iso)}"`
             : `data-pick-fu-date="${esc(iso)}"`;
           const title = scheduleMode
             ? (isPast ? 'Past date' : isOpen ? 'Click to close date' : 'Click to open date')
             : (disabled ? 'Not open' : 'Open clinic date');
-          cells.push(`<button type="button" ${attr} ${disabled ? 'disabled' : ''} title="${title}" style="padding:6px 0;border-radius:8px;font-size:0.82rem;font-weight:${isOpen||isSelected?700:400};background:${bg};color:${color};border:${border};opacity:${disabled?0.45:1};">${day}</button>`);
+          cells.push(`<button type="button" ${attr} ${disabled ? 'disabled' : ''} title="${title}" style="padding:6px 0;border-radius:8px;font-size:0.82rem;font-weight:${isOpen||isSelected?700:400};background:${bg};color:${color};border:${border};opacity:${disabled?0.45:1};cursor:${disabled?'not-allowed':'pointer'};">${day}</button>`);
         }
 
         return `
@@ -2161,9 +2161,9 @@
         }
         const togSchedDate = e.target.closest('[data-toggle-sched-date]');
         if (togSchedDate) {
-          const d = getDoctor(togSchedDate.dataset.toggleSchedDate);
+          const d = state.doctors.find(x => x.id === togSchedDate.dataset.toggleSchedDate);
           const val = togSchedDate.dataset.dateVal;
-          if (!val || val < TODAY_ISO) return;
+          if (!d || !val || val < TODAY_ISO) return;
           if (!Array.isArray(d.openDates)) d.openDates = [];
           if (d.openDates.includes(val)) {
             d.openDates = d.openDates.filter(x => x !== val);
