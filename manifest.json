@@ -1,7 +1,7 @@
 {
 "name": "CORE Diagnostic & Urgent Care Center, Inc.",
 "short_name": "CORE Diagnostic",
-"start_url": "./index.html",
+"start_url": "./",
 "scope": "./",
 "display": "standalone",
 "background_color": "#f1f5f9",
