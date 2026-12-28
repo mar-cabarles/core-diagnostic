@@ -514,6 +514,7 @@
         adminRecordSearch: '', expandedAdminRecordPatientId: null,
         adminRecRange: 'today',
         secMsgSub: 'chats',
+        selectedStaffChatId: 'staff-secretary',
         docTab: 'queue',
         adminTab: 'overview',
         adminDxSearch: '',
@@ -1382,23 +1383,41 @@
         } else if(view.secTab==='messages'){
           const sel = getPatient(view.selectedChatPatientId);
           const msgs = state.messages.filter(m=>m.patientId===sel.id);
+          const isAdmin = view.role === 'admin';
+          const effectiveMsgSub = (isAdmin && view.secMsgSub === 'chats') ? 'staff' : view.secMsgSub;
+          const staffTargets = [
+            { id: 'staff-secretary', name: 'Secretary', role: 'Front Desk' },
+            ...state.doctors.map(d => ({ id: 'staff-' + d.id, name: d.name, role: d.specialty }))
+          ];
+          const selStaff = staffTargets.find(s => s.id === view.selectedStaffChatId) || staffTargets[0];
+          const staffMsgs = state.messages.filter(m => m.patientId === selStaff.id);
           body = `
             <div class="seg">
-              <button class="${view.secMsgSub!=='broadcast'?'active':''}" data-sec-msg="chats">Direct chats</button>
-              <button class="${view.secMsgSub==='broadcast'?'active':''}" data-sec-msg="broadcast">Announcements</button>
+              ${!isAdmin ? `<button class="${effectiveMsgSub==='chats'?'active':''}" data-sec-msg="chats">Patients</button>` : ''}
+              <button class="${effectiveMsgSub==='staff'?'active':''}" data-sec-msg="staff">${isAdmin ? 'Secretary & Doctors' : 'Doctors & Admin'}</button>
+              <button class="${effectiveMsgSub==='broadcast'?'active':''}" data-sec-msg="broadcast">Announcements</button>
             </div>
-            ${view.secMsgSub!=='broadcast' ? `
+            ${effectiveMsgSub==='chats' && !isAdmin ? `
               <div class="card col">
                 <select class="select" data-sec-chat-patient style="width:100%;">${state.patients.map(p=>`<option value="${esc(p.id)}" ${p.id===sel.id?'selected':''}>${esc(p.name)} (${esc(p.phone)})</option>`).join('')}</select>
-                <div class="chat-box">${msgs.length?msgs.map(m=>`<div class="bubble ${m.sender==='secretary'?'me':'them'}">${esc(m.text)}<div class="subtle" style="font-size:0.7rem;color:${m.sender==='secretary'?'#dbeafe':'var(--subtle)'};">${esc(m.time)}</div></div>`).join(''):'<p class="empty">No messages yet.</p>'}</div>
+                <div class="chat-box">${msgs.length?msgs.map(m=>`<div class="bubble ${m.sender==='secretary'?'me':'them'}">${esc(m.text)}<div class="subtle" style="font-size:0.7rem;color:${m.sender==='secretary'?'#dbeafe':'var(--subtle)'};">${esc(m.sender === 'admin' ? 'Admin · ' : m.sender === 'secretary' ? 'Secretary · ' : '')}${esc(m.time)}</div></div>`).join(''):'<p class="empty">No messages yet.</p>'}</div>
                 <div class="row" style="gap:6px;">
                   <input class="input" id="sec-chat-input" style="flex:1;" placeholder="Reply to ${esc(sel.name)}..." value="${esc(view.chatDraft)}" />
                   <button class="btn btn-primary btn-sm" data-action="send-sec-chat">Send</button>
                 </div>
               </div>
+            ` : effectiveMsgSub==='staff' ? `
+              <div class="card col">
+                <select class="select" data-staff-chat-target style="width:100%;">${staffTargets.map(s=>`<option value="${esc(s.id)}" ${s.id===selStaff.id?'selected':''}>${esc(s.name)} — ${esc(s.role)}</option>`).join('')}</select>
+                <div class="chat-box">${staffMsgs.length?staffMsgs.map(m=>{const mine = m.sender === (isAdmin ? 'admin' : 'secretary'); return `<div class="bubble ${mine?'me':'them'}">${esc(m.text)}<div class="subtle" style="font-size:0.7rem;color:${mine?'#dbeafe':'var(--subtle)'};">${esc(m.sender.toUpperCase())} · ${esc(m.time)}</div></div>`;}).join(''):`<p class="empty">No messages with ${esc(selStaff.name)} yet.</p>`}</div>
+                <div class="row" style="gap:6px;">
+                  <input class="input" id="staff-chat-input" style="flex:1;" placeholder="Message ${esc(selStaff.name)}..." value="${esc(view.chatDraft)}" />
+                  <button class="btn btn-primary btn-sm" data-action="send-staff-chat">Send</button>
+                </div>
+              </div>
             ` : `
               <div class="card col">
-                <h3>New announcement</h3>
+                <h3>New announcement (all patients)</h3>
                 ${view.broadcastPhotoDraft?`<div class="row"><img class="thumb" alt="Announcement image" src="${esc(view.broadcastPhotoDraft)}"><button class="quiet" data-action="clear-broadcast-photo">Remove</button></div>`:''}
                 <textarea class="textarea" id="broadcast-input" placeholder="Type clinic notice or promo...">${esc(view.broadcastDraft)}</textarea>
                 <div class="row">
@@ -1483,7 +1502,10 @@
         }
 
         const items=[['today','queue','Queues'],['schedules','calendar','Schedules'],['messages','messages','Messages'],['patients','users','Patients']];
-        if(tools)return `<div class="seg">${items.map(([id,ic,label])=>`<button data-stab="${id}" class="${view.secTab===id?'active':''}">${label}</button>`).join('')}</div>${body}`;
+        if(tools){
+          const toolItems = view.role === 'admin' ? items.filter(([id]) => id !== 'messages') : items;
+          return `<div class="seg">${toolItems.map(([id,ic,label])=>`<button data-stab="${id}" class="${view.secTab===id?'active':''}">${label}</button>`).join('')}</div>${body}`;
+        }
         return `<main class="main">${pageHead(labels[view.secTab],'Secretary · '+niceDate(TODAY_ISO))}${body}</main>${nav(view.secTab,'stab',items)}`;
       }
 
@@ -1500,6 +1522,22 @@
               <div class="field">
                 <label for="doc-room-link">Default Room (${esc(doc.platform)})</label>
                 <input class="input" id="doc-room-link" type="url" data-doc-link="${esc(doc.id)}" value="${esc(doc.meetingLink)}" />
+              </div>
+            </div>
+          `;
+        } else if (view.docTab === 'messages') {
+          const threadId = 'staff-' + doc.id;
+          const msgs = state.messages.filter(m => m.patientId === threadId);
+          body += `
+            <div class="card col">
+              <h2>Messages (Secretary &amp; Admin)</h2>
+              <div class="chat-box">${msgs.length ? msgs.map(m => {
+                const mine = m.sender === 'doctor';
+                return `<div class="bubble ${mine?'me':'them'}">${esc(m.text)}<div class="subtle" style="font-size:0.7rem;color:${mine?'#dbeafe':'var(--subtle)'};">${esc(m.sender.toUpperCase())} · ${esc(m.time)}</div></div>`;
+              }).join('') : '<p class="empty">No messages from Secretary or Admin yet.</p>'}</div>
+              <div class="row" style="gap:6px;">
+                <input class="input" id="doc-chat-input" style="flex:1;" placeholder="Reply to Secretary / Admin..." value="${esc(view.chatDraft)}" />
+                <button class="btn btn-primary btn-sm" data-action="send-doc-chat">Send</button>
               </div>
             </div>
           `;
@@ -1603,7 +1641,7 @@
             </div>
           `;
         } else body=queuePanel('consult',true);
-        return `<main class="main">${head}${body}</main>${nav(view.docTab,'dtab',[['queue','queue','Queue'],['my_patients','users','My patients'],['profile','patient','Profile']])}`;
+        return `<main class="main">${head}${body}</main>${nav(view.docTab,'dtab',[['queue','queue','Queue'],['my_patients','users','My patients'],['messages','messages','Messages'],['profile','patient','Profile']])}`;
       }
 
       function queuePanel(kind,doctor=false){
@@ -1712,16 +1750,20 @@
       }
 
       function renderAdminPortal(){
-        const tabs=[['overview','grid','Overview'],['sec_tools','queue','Clinic tools'],['records','file','Records'],['audit','time','Activity']];
+        const tabs=[['overview','grid','Overview'],['messages','messages','Messages'],['sec_tools','queue','Clinic tools'],['records','file','Records'],['audit','time','Activity']];
         const active=view.adminTab==='diagnoses'?'records':view.adminTab;
         const log=limit=>state.auditLog.slice(0,limit).map(a=>`<div class="log"><div class="between"><strong>${esc(a.actor)}</strong><span class="subtle">${esc(a.time)}</span></div><p class="muted">${esc(a.action)}</p></div>`).join('')||'<p class="empty">No activity yet.</p>';
         const metrics=[['lab','Lab queue',countActive(state.labQueue),'sec_tools','lab'],['video','Consultations',countActive(state.consultQueue),'sec_tools','consult'],['users','Patient accounts',state.patients.length,'sec_tools','patients'],['file','Records',state.records.length,'records','']];
         let body='';
         if(active==='overview'){
           body=`<div class="metrics">${metrics.map(([ic,name,val,target,sub],i)=>`<button class="card metric" data-atab="${target}" data-shortcut="${sub}"><span class="tile tint${i}">${icon(ic,23)}</span><span>${name}<b>${val}</b></span></button>`).join('')}</div>
-          <div class="grid-2"><section class="card"><div class="between"><h2>Doctors</h2><button class="quiet" data-atab="sec_tools" data-shortcut="schedules">Schedules</button></div>
-          ${state.doctors.map(d=>`<div class="list-item"><div><strong>${esc(d.name)}</strong><p class="subtle">${esc(d.specialty)}</p></div><span class="badge badge-${d.open?'green':'gray'}">${d.open?'Available':'On leave'}</span></div>`).join('')}</section>
-          <section class="card"><div class="between"><h2>Recent activity</h2><button class="quiet" data-atab="audit">View all</button></div>${log(6)}</section></div>`;
+          <section class="card"><div class="between"><h2>Doctors</h2><button class="quiet" data-atab="sec_tools" data-shortcut="schedules">Schedules</button></div>
+          ${state.doctors.map(d=>`<div class="list-item"><div><strong>${esc(d.name)}</strong><p class="subtle">${esc(d.specialty)}</p></div><span class="badge badge-${d.open?'green':'gray'}">${d.open?'Available':'On leave'}</span></div>`).join('')}</section>`;
+        }else if(active==='messages'){
+          const prevSecTab = view.secTab;
+          view.secTab = 'messages';
+          body = renderSecretaryPortal(true);
+          view.secTab = prevSecTab;
         }else if(active==='sec_tools')body=renderSecretaryPortal(true);
         else if(active==='records'){
           const q = (view.adminRecordSearch || '').trim().toLowerCase();
@@ -2107,7 +2149,7 @@
         } else if (e.target.matches('[data-admin-rec-search]')) {
           view.adminRecordSearch = e.target.value;
           render();
-        } else if (e.target.id === 'patient-chat-input' || e.target.id === 'sec-chat-input') {
+        } else if (e.target.id === 'patient-chat-input' || e.target.id === 'sec-chat-input' || e.target.id === 'staff-chat-input' || e.target.id === 'doc-chat-input') {
           view.chatDraft = e.target.value;
         } else if (e.target.id === 'broadcast-input') {
           view.broadcastDraft = e.target.value;
@@ -2612,10 +2654,28 @@
           const text = (view.chatDraft || '').trim();
           if (!text) return;
           const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          state.messages.push({ id: 'm-' + Date.now(), patientId: sel.id, sender: 'secretary', text, photo: null, time });
-          pushNotification('msg-' + sel.id, sel.id, 'New Message from Secretary', text);
+          const sender = view.role === 'admin' ? 'admin' : 'secretary';
+          state.messages.push({ id: 'm-' + Date.now(), patientId: sel.id, sender, text, photo: null, time });
+          pushNotification('msg-' + sel.id, sel.id, `New Message from ${sender === 'admin' ? 'Admin' : 'Secretary'}`, text);
           view.chatDraft = '';
           saveState(); render();
+        } else if (act === 'send-staff-chat') {
+          const targetId = view.selectedStaffChatId || 'staff-secretary';
+          const text = (view.chatDraft || '').trim();
+          if (!text) return;
+          const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const sender = view.role === 'admin' ? 'admin' : 'secretary';
+          state.messages.push({ id: 'm-' + Date.now(), patientId: targetId, sender, text, photo: null, time });
+          view.chatDraft = '';
+          saveState(); showToast('Message sent.'); render();
+        } else if (act === 'send-doc-chat') {
+          const doc = getDoctor(view.activeDoctorId);
+          const text = (view.chatDraft || '').trim();
+          if (!text) return;
+          const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          state.messages.push({ id: 'm-' + Date.now(), patientId: 'staff-' + doc.id, sender: 'doctor', text, photo: null, time });
+          view.chatDraft = '';
+          saveState(); showToast('Reply sent.'); render();
         } else if (act === 'send-broadcast') {
           const text = (view.broadcastDraft || '').trim();
           if (!text && !view.broadcastPhotoDraft) return;
@@ -2692,6 +2752,8 @@
           render();
         } else if (e.target.matches('[data-sec-chat-patient]')) {
           view.selectedChatPatientId = e.target.value; render();
+        } else if (e.target.matches('[data-staff-chat-target]')) {
+          view.selectedStaffChatId = e.target.value; render();
         } else if (e.target.matches('[data-doc-link]')) {
           const d = getDoctor(e.target.dataset.docLink);
           d.meetingLink = e.target.value.trim(); saveState(); showToast('Meeting link updated.');
