@@ -1367,7 +1367,6 @@
               </div>
               ${open?`<div class="accordion-body col" style="margin-top:10px;">
                 ${renderFollowUpCalendar(d, '', { scheduleMode: true })}
-                <div class="row">${(d.openDates||[]).map(dt=>`<span class="badge badge-blue">${esc(dt)} <button type="button" data-remove-open-date="${esc(d.id)}" data-date-val="${esc(dt)}" aria-label="Remove date">×</button></span>`).join('')||'<span class="subtle">No open dates added.</span>'}</div>
                 <div class="col" style="gap:6px;margin-top:6px;">
                   <div class="between">
                     <strong style="font-size:0.84rem;">Default required labs for ${esc(d.name)} (${esc(d.specialty)})</strong>
